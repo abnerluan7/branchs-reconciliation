@@ -1,0 +1,17 @@
+{
+  "name": "conciliation",
+  "version": "1.0.0",
+  "description": "Automated Git branch conciliation with AI-powered conflict resolution",
+  "type": "module",
+  "scripts": {},
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.79.0",
+    "dotenv": "^16.4.0",
+    "simple-git": "^3.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
