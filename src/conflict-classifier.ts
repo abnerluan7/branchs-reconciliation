@@ -63,7 +63,7 @@ async function classifyWithClaude(
     .join("\n\n");
 
   const response = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
+    model: "claude-haiku-4-5-20251001",
     max_tokens: 2048,
     system: `Você é um especialista em análise de conflitos de merge Git.
 Classifique cada conflito como "simple" ou "complex".
@@ -96,18 +96,43 @@ Responda APENAS com JSON válido, sem markdown:
   let parsed: { index: number; isSimple: boolean; reason: string }[];
   try {
     parsed = JSON.parse(text);
-  } catch {
-    // Fallback conservador: marcar tudo como complexo
-    return hunks.map((hunk) => ({
-      hunk,
-      isSimple: false,
-      reason: "Falha ao classificar via IA - tratando como complexo por segurança",
-    }));
+  } catch (parseError) {
+    // Logar a resposta bruta para diagnóstico
+    console.error("\n[classifyWithClaude] Falha ao parsear resposta da IA.");
+    console.error("Resposta bruta:", text);
+    console.error("Erro de parse:", parseError);
+
+    // Tentar extrair JSON de dentro de markdown (```json ... ```)
+    const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch) {
+      try {
+        parsed = JSON.parse(jsonMatch[1].trim());
+        console.log("[classifyWithClaude] JSON extraído de bloco markdown com sucesso.");
+      } catch {
+        return hunks.map((hunk) => ({
+          hunk,
+          isSimple: false,
+          reason: "Falha ao classificar via IA - tratando como complexo por segurança",
+        }));
+      }
+    } else {
+      return hunks.map((hunk) => ({
+        hunk,
+        isSimple: false,
+        reason: "Falha ao classificar via IA - tratando como complexo por segurança",
+      }));
+    }
   }
 
-  return parsed.map((p) => ({
-    hunk: hunks[p.index],
-    isSimple: p.isSimple,
-    reason: p.reason,
-  }));
+  return parsed
+    .map((p) => {
+      // A IA pode retornar índices 1-based; tentar corrigir
+      let hunk = hunks[p.index];
+      if (!hunk && p.index > 0) {
+        hunk = hunks[p.index - 1];
+      }
+      if (!hunk) return null;
+      return { hunk, isSimple: p.isSimple, reason: p.reason };
+    })
+    .filter((r): r is ClassifiedConflict => r !== null);
 }

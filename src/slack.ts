@@ -144,7 +144,10 @@ export async function notifyComplexConflicts(
     { type: "divider" },
   ];
 
-  await sendSlackMessage(config.slackWebhookUrl, {
-    blocks: [...headerBlocks, ...conflictBlocks],
-  });
+  const payload = { blocks: [...headerBlocks, ...conflictBlocks] };
+  console.log("\n=== Payload Slack (conflitos complexos) ===");
+  console.log(JSON.stringify(payload, null, 2));
+  console.log("=== Fim do payload ===\n");
+
+  await sendSlackMessage(config.slackWebhookUrl, payload);
 }

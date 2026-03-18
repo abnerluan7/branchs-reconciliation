@@ -20,6 +20,7 @@ import {
 } from "./slack.js";
 import { ConflictHunk, ComplexConflictReport } from "./types.js";
 import { SimpleGit } from "simple-git";
+import { stat } from "fs/promises";
 
 async function cleanup(git: SimpleGit, branchName: string) {
   await abortMerge(git);
@@ -72,11 +73,40 @@ async function main() {
     console.log(`\nConflitos encontrados em ${conflictedFiles.length} arquivo(s):`);
     conflictedFiles.forEach((f) => console.log(`  - ${f}`));
 
+    // Filtrar diretórios — git os reporta como conflitantes mas não podem ser lidos como arquivos
+    const readableFiles: string[] = [];
+    for (const f of conflictedFiles) {
+      try {
+        const s = await stat(`${config.repoPath}/${f}`);
+        if (s.isFile()) {
+          readableFiles.push(f);
+        } else {
+          console.log(`  (ignorando diretório conflitante: ${f})`);
+        }
+      } catch {
+        readableFiles.push(f);
+      }
+    }
+
+    if (readableFiles.length === 0) {
+      console.log("Todos os conflitos são em diretórios. Commitando e criando MR...");
+      await commitAndPush(
+        git,
+        branchName,
+        `conciliation: merge ${config.prodBranch} into ${config.devBranch}`
+      );
+      const { mrUrl, mrIid } = await createMergeRequest(config, branchName, config.devBranch);
+      console.log(`MR criado: ${mrUrl}`);
+      await approveMergeRequest(config, mrIid);
+      await notifyNoConflicts(config, mrUrl);
+      return;
+    }
+
     // Ler e parsear todos os conflitos
     const allHunks: ConflictHunk[] = [];
     const fileContents = new Map<string, string>();
 
-    for (const filePath of conflictedFiles) {
+    for (const filePath of readableFiles) {
       const content = await readConflictedFile(config.repoPath, filePath);
       fileContents.set(filePath, content);
       const hunks = parseConflicts(filePath, content);
